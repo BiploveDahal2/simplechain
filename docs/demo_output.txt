@@ -1,0 +1,77 @@
+
+========================================================================
+1. Start a network of three nodes
+========================================================================
+  http://127.0.0.1:5001 peers -> ['http://127.0.0.1:5002', 'http://127.0.0.1:5003']
+  http://127.0.0.1:5002 peers -> ['http://127.0.0.1:5001', 'http://127.0.0.1:5003']
+  http://127.0.0.1:5003 peers -> ['http://127.0.0.1:5001', 'http://127.0.0.1:5002']
+
+========================================================================
+2. Create user wallets (ECDSA secp256k1 key pairs)
+========================================================================
+  Alice  address 2f559c82bb8eff7f54e8cdcb85dc50c305435e74
+  Bob    address 94073d52975d354efe657157c1c0afb4420013e7
+  Carol  address 0f9e7de9125d2d7a786e11037d52040883175170
+  Dave   address 565604c9de596359ef98bb18ecadec6541f91ea2
+
+========================================================================
+3. Alice mines on node 5001, Bob mines on node 5002 (block reward 50)
+========================================================================
+  Alice mined block #1 on 5001  nonce=65781  hash=0000b47f0a3db16683d00759...
+  Bob mined block #2 on 5002  nonce=16634  hash=0000fe4165b1fa592768ba0a...
+  Alice mined block #3 on 5001  nonce=57824  hash=00001e775408f93eb88eb7ca...
+  5001 height=3 balances={'Alice': 100.0, 'Bob': 50.0, 'Carol': 0.0, 'Dave': 0.0}
+  5002 height=3 balances={'Alice': 100.0, 'Bob': 50.0, 'Carol': 0.0, 'Dave': 0.0}
+  5003 height=3 balances={'Alice': 100.0, 'Bob': 50.0, 'Carol': 0.0, 'Dave': 0.0}
+
+========================================================================
+4. Users send signed transactions to different nodes (gossiped to all)
+========================================================================
+  Alice -> Carol     30 (fee 0.5) via 5001: ACCEPTED 02d053ee2cbc
+    Bob -> Dave      20 (fee 0.25) via 5002: ACCEPTED 98e1e51fc3ee
+  Alice -> Bob       15 (fee 0.0) via 5003: ACCEPTED 2a42640e1e89
+  5001 mempool size = 3
+  5002 mempool size = 3
+  5003 mempool size = 3
+
+========================================================================
+5. Carol mines the pending transactions on node 5003
+========================================================================
+  Block #4 with 4 txs (1 coinbase = 50 + 0.75 fees)
+  5001 balances={'Alice': 54.5, 'Bob': 44.75, 'Carol': 80.75, 'Dave': 20.0}
+  5002 balances={'Alice': 54.5, 'Bob': 44.75, 'Carol': 80.75, 'Dave': 20.0}
+  5003 balances={'Alice': 54.5, 'Bob': 44.75, 'Carol': 80.75, 'Dave': 20.0}
+
+========================================================================
+6. Transaction validation: attacks are rejected
+========================================================================
+ a) Forged signature: Dave tries to spend Alice's coins with his own key
+  Alice -> Dave       5 (fee 0.0) via 5001: REJECTED transaction rejected: public key does not match sender address
+ b) Tampered amount: valid signature, amount changed after signing
+  Alice -> Carol     40 (fee 0.0) via 5001: REJECTED transaction rejected: invalid signature
+ c) Overspending: Dave (balance 20) sends 100
+   Dave -> Carol    100 (fee 0.0) via 5002: REJECTED transaction rejected: insufficient funds: has 20, needs 100
+ d) Double spend: Dave sends his 20 twice to two different nodes
+   Dave -> Alice     18 (fee 1) via 5001: ACCEPTED 3c74360fdbb9
+   Dave -> Bob       18 (fee 1) via 5003: REJECTED transaction rejected: insufficient funds: has 1, needs 19
+ e) Replay: re-submitting a transaction that is already confirmed
+  Alice -> Carol     30 (fee 0.5) via 5002: REJECTED transaction rejected: duplicate transaction (already confirmed)
+ f) Tampered block: a peer pushes a block whose transactions were altered
+  node 5001 response: 400 block rejected: Merkle root does not match transactions
+
+========================================================================
+7. Mine Dave's pending tx, then a node goes offline and rejoins
+========================================================================
+  Block #5 confirmed on all nodes
+  node 5003 stopped; 5001 mines two more blocks while it is offline
+  node 5003 restarted at height 5; running consensus...
+   {'length': 8, 'replaced': True}
+
+========================================================================
+Final state
+========================================================================
+  5001 height=7 tip=0000015e3e7c32df... valid=True
+  5002 height=7 tip=0000015e3e7c32df... valid=True
+  5003 height=7 tip=0000015e3e7c32df... valid=True
+  balances: {'Alice': 172.5, 'Bob': 95.75, 'Carol': 80.75, 'Dave': 1.0}
+  All nodes agree on the same chain: True
